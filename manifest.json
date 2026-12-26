@@ -1,0 +1,16 @@
+{
+  "name": "WisprFood Couple",
+  "short_name": "WisprFood",
+  "description": "Dispensa vocale, piano alimentare sano e spesa Eurospin/Lidl per coppie",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#10b981",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2921/2921822.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
