@@ -32,13 +32,18 @@
   <!-- ========================================================= -->
   <script>
     const APP_CONFIG = {
-      apiKey: "AIzaSyB1-F2GBrQUGprXpZA9p9PYHMTQ9YHNUB0",
-  authDomain: "wisprfood-umbe-giorgia.firebaseapp.com",
-  databaseURL: "https://wisprfood-umbe-giorgia-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "wisprfood-umbe-giorgia",
-  storageBucket: "wisprfood-umbe-giorgia.firebasestorage.app",
-  messagingSenderId: "298001586084",
-  appId: "1:298001586084:web:1089f24edf2d521d459331"
+      // 1) Incolla qui la tua API Key gratuita di Google AI Studio (https://aistudio.google.com)
+      GEMINI_API_KEY: "INSERISCI_QUI_LA_TUA_CHIAVE_GEMINI",
+
+      // 2) Incolla qui l'oggetto firebaseConfig dal tuo progetto Firebase (https://console.firebase.google.com)
+      FIREBASE_CONFIG: {
+        apiKey: "AIzaSyB1-F2GBrQUGprXpZA9p9PYHMTQ9YHNUB0",
+        authDomain: "wisprfood-umbe-giorgia.firebaseapp.com",
+        databaseURL: "https://wisprfood-umbe-giorgia-default-rtdb.europe-west1.firebasedatabase.app",
+        projectId: "wisprfood-umbe-giorgia",
+        storageBucket: "wisprfood-umbe-giorgia.firebasestorage.app",
+        messagingSenderId: "298001586084",
+        appId: "1:298001586084:web:1089f24edf2d521d459331"
       }
     };
   </script>
@@ -207,23 +212,42 @@
     }
 
     if (isFirebaseConfigured) {
-      const app = initializeApp(APP_CONFIG.FIREBASE_CONFIG);
-      db = getFirestore(app);
-      document.getElementById('sync-badge').textContent = '☁️ Cloud Live';
-      const roomRef = doc(db, 'wisprfood_houses', SHARED_HOUSE_ID);
-      onSnapshot(roomRef, (snap) => {
-        if (snap.exists()) {
-          const data = snap.data();
-          state.pantry = data.pantry || [];
-          state.shopping = data.shopping || [];
-          state.mealPlan = data.mealPlan || [];
-          state.budget = data.budget || 80;
+      try {
+        const app = initializeApp(APP_CONFIG.FIREBASE_CONFIG);
+        db = getFirestore(app);
+        document.getElementById('sync-badge').textContent = '☁️ Cloud Live';
+        const roomRef = doc(db, 'wisprfood_houses', SHARED_HOUSE_ID);
+        onSnapshot(roomRef, (snap) => {
+          if (snap.exists()) {
+            const data = snap.data();
+            state.pantry = data.pantry || [];
+            state.shopping = data.shopping || [];
+            state.mealPlan = data.mealPlan || [];
+            state.budget = data.budget || 80;
+            document.getElementById('weekly-budget').value = state.budget;
+            renderAll();
+          } else {
+            saveState();
+          }
+        }, (err) => {
+          console.error('Firestore listener error:', err);
+          document.getElementById('sync-badge').textContent = '⚠️ Errore Cloud';
+        });
+      } catch (err) {
+        console.error('Firebase init error:', err);
+        db = null;
+        document.getElementById('sync-badge').textContent = '📱 Solo Locale';
+        const saved = localStorage.getItem('wf_data_shared');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          state.pantry = parsed.pantry || [];
+          state.shopping = parsed.shopping || [];
+          state.mealPlan = parsed.mealPlan || [];
+          state.budget = parsed.budget || 80;
           document.getElementById('weekly-budget').value = state.budget;
-          renderAll();
-        } else {
-          saveState();
         }
-      });
+        renderAll();
+      }
     } else {
       document.getElementById('sync-badge').textContent = '📱 Solo Locale';
       const saved = localStorage.getItem('wf_data_shared');
