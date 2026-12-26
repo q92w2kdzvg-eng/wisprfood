@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#10b981" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="WisprFood" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>WisprFood Couple — Dispensa & Spesa Smart</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+      70% { transform: scale(1); box-shadow: 0 0 0 12px rgba(16, 185, 129, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+    .mic-active { animation: pulse-ring 1.5s infinite; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen pb-24">
+
+  <!-- ========================================================= -->
+  <!-- CONFIGURAZIONE CHIAVI (INSERISCI QUI I TUOI DATI)         -->
+  <!-- ========================================================= -->
+  <script>
+    const APP_CONFIG = {
+      apiKey: "AIzaSyB1-F2GBrQUGprXpZA9p9PYHMTQ9YHNUB0",
+  authDomain: "wisprfood-umbe-giorgia.firebaseapp.com",
+  databaseURL: "https://wisprfood-umbe-giorgia-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "wisprfood-umbe-giorgia",
+  storageBucket: "wisprfood-umbe-giorgia.firebasestorage.app",
+  messagingSenderId: "298001586084",
+  appId: "1:298001586084:web:1089f24edf2d521d459331"
+      }
+    };
+  </script>
+
+  <!-- APPLICAZIONE PRINCIPALE (ACCESSO IMMEDIATO SENZA LOGIN) -->
+  <div id="app-screen" class="max-w-2xl mx-auto">
+    <!-- Header -->
+    <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🥗</span>
+          <h1 class="font-extrabold text-slate-900 text-base">WisprFood</h1>
+          <span id="sync-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Sincronizzato</span>
+        </div>
+        <p class="text-xs text-slate-500">La vostra dispensa & spesa condivisa</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="shareInvite()" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-bold shadow-sm transition">
+          💌 Invia Link Partner
+        </button>
+      </div>
+    </header>
+
+    <!-- Avviso chiavi mancanti -->
+    <div id="config-warning" class="hidden mx-4 mt-3 bg-amber-50 border border-amber-200 text-amber-800 text-xs p-3 rounded-xl">
+      ⚠️ <strong>Modalità Locale:</strong> Inserisci le tue chiavi <code>GEMINI_API_KEY</code> e <code>FIREBASE_CONFIG</code> in cima al file <code>index.html</code> per attivare la sincronizzazione tra i due telefoni e l'AI.
+    </div>
+
+    <!-- Barra Comando Vocale / Testuale Wispr AI -->
+    <section class="p-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 space-y-2">
+        <div class="flex items-center gap-2">
+          <button id="mic-btn" onclick="toggleVoice()" class="w-11 h-11 shrink-0 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center text-lg shadow-md transition" title="Parla con WisprFood">
+            🎙️
+          </button>
+          <input type="text" id="wispr-input" placeholder="Es: 'Aggiungi 2 litri di latte in dispensa e uova nella spesa'..." class="w-full text-sm bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500" onkeydown="if(event.key==='Enter') processWisprCommand()" />
+          <button onclick="processWisprCommand()" id="send-cmd-btn" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shrink-0 transition">
+            Invia
+          </button>
+        </div>
+        <p id="wispr-status" class="text-[11px] text-slate-400 px-1">Tocca il microfono o scrivi cosa hai comprato o cosa manca.</p>
+      </div>
+    </section>
+
+    <!-- Tab Content: DISPENSA -->
+    <main id="tab-pantry" class="px-4 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-slate-800 text-lg">In Dispensa & Frigo (<span id="pantry-count">0</span>)</h2>
+        <button onclick="suggestRecipesFromPantry()" class="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-800 hover:bg-amber-200 text-xs font-bold transition">
+          👨‍🍳 Chef AI Svuota-Frigo
+        </button>
+      </div>
+
+      <div id="recipe-box" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2 text-sm text-slate-700"></div>
+
+      <div id="pantry-list" class="space-y-2"></div>
+    </main>
+
+    <!-- Tab Content: LISTA SPESA DISCOUNT -->
+    <main id="tab-shopping" class="hidden px-4 space-y-4">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="font-bold text-slate-800 text-lg">Lista Spesa Smart</h2>
+            <p class="text-xs text-slate-500">Confronto prezzi medi Eurospin vs Lidl</p>
+          </div>
+          <div class="text-right">
+            <span class="text-xs text-slate-400 block">Totale Stimato</span>
+            <span id="shopping-total" class="text-xl font-extrabold text-emerald-600">0,00 €</span>
+          </div>
+        </div>
+
+        <!-- Barra Budget -->
+        <div class="space-y-1">
+          <div class="flex justify-between text-xs font-medium">
+            <span>Budget Settimanale: <strong id="budget-label">80 €</strong></span>
+            <span id="budget-status" class="text-emerald-600">Nei limiti</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+            <div id="budget-bar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="flex gap-2 pt-1">
+          <button onclick="setStoreFilter('ALL')" id="filter-ALL" class="store-btn flex-1 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white">Tutti</button>
+          <button onclick="setStoreFilter('Eurospin')" id="filter-Eurospin" class="store-btn flex-1 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600">🟡 Eurospin</button>
+          <button onclick="setStoreFilter('Lidl')" id="filter-Lidl" class="store-btn flex-1 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600">🔵 Lidl</button>
+        </div>
+      </div>
+
+      <div id="shopping-list" class="space-y-2"></div>
+    </main>
+
+    <!-- Tab Content: PIANO SANO SETTIMANALE -->
+    <main id="tab-mealplan" class="hidden px-4 space-y-4">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <h2 class="font-bold text-slate-800 text-lg">Piano Alimentare Sano (2 Persone)</h2>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Budget (€ / sett.)</label>
+            <input type="number" id="weekly-budget" value="80" min="20" max="500" onchange="saveBudget()" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Obiettivo / Dieta</label>
+            <select id="diet-style" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+              <option value="Mediterranea bilanciata ed economica">Mediterranea Sana</option>
+              <option value="Alta proteina e fit">Alta Proteina / Fit</option>
+              <option value="Vegetariana equilibrata">Vegetariana</option>
+              <option value="Veloce (max 20 min a pasto)">Ricette Veloci (20 min)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Preferenze o Esclusioni (opzionale)</label>
+          <input type="text" id="diet-notes" placeholder="Es. No lattosio, niente pesce crudo, colazione dolce..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+        </div>
+        <button id="generate-plan-btn" onclick="generateWeeklyPlan()" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition">
+          ✨ Genera Piano Settimanale + Lista Spesa Eurospin/Lidl
+        </button>
+      </div>
+
+      <div id="mealplan-container" class="space-y-3"></div>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-30">
+      <div class="max-w-2xl mx-auto flex">
+        <button onclick="switchTab('pantry')" id="nav-pantry" class="nav-btn flex-1 py-3 flex flex-col items-center gap-0.5 text-emerald-600 font-bold text-xs">
+          <span class="text-lg">🥫</span>
+          <span>Dispensa</span>
+        </button>
+        <button onclick="switchTab('shopping')" id="nav-shopping" class="nav-btn flex-1 py-3 flex flex-col items-center gap-0.5 text-slate-400 font-medium text-xs">
+          <span class="text-lg">🛒</span>
+          <span>Spesa (<span id="nav-shop-badge">0</span>)</span>
+        </button>
+        <button onclick="switchTab('mealplan')" id="nav-mealplan" class="nav-btn flex-1 py-3 flex flex-col items-center gap-0.5 text-slate-400 font-medium text-xs">
+          <span class="text-lg">📅</span>
+          <span>Piano Sano</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Firebase SDK -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // Stanza unica condivisa direttamente tramite il link
+    const SHARED_HOUSE_ID = "casa_condivisa_principale";
+
+    let state = {
+      budget: 80,
+      pantry: [],
+      shopping: [],
+      mealPlan: []
+    };
+
+    let storeFilter = 'ALL';
+    let db = null;
+    const isFirebaseConfigured = APP_CONFIG.FIREBASE_CONFIG.apiKey && !APP_CONFIG.FIREBASE_CONFIG.apiKey.includes("INSERISCI");
+    const isGeminiConfigured = APP_CONFIG.GEMINI_API_KEY && !APP_CONFIG.GEMINI_API_KEY.includes("INSERISCI");
+
+    if (!isFirebaseConfigured || !isGeminiConfigured) {
+      document.getElementById('config-warning').classList.remove('hidden');
+    }
+
+    if (isFirebaseConfigured) {
+      const app = initializeApp(APP_CONFIG.FIREBASE_CONFIG);
+      db = getFirestore(app);
+      document.getElementById('sync-badge').textContent = '☁️ Cloud Live';
+      const roomRef = doc(db, 'wisprfood_houses', SHARED_HOUSE_ID);
+      onSnapshot(roomRef, (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          state.pantry = data.pantry || [];
+          state.shopping = data.shopping || [];
+          state.mealPlan = data.mealPlan || [];
+          state.budget = data.budget || 80;
+          document.getElementById('weekly-budget').value = state.budget;
+          renderAll();
+        } else {
+          saveState();
+        }
+      });
+    } else {
+      document.getElementById('sync-badge').textContent = '📱 Solo Locale';
+      const saved = localStorage.getItem('wf_data_shared');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        state.pantry = parsed.pantry || [];
+        state.shopping = parsed.shopping || [];
+        state.mealPlan = parsed.mealPlan || [];
+        state.budget = parsed.budget || 80;
+        document.getElementById('weekly-budget').value = state.budget;
+      }
+      renderAll();
+    }
+
+    async function saveState() {
+      renderAll();
+      const payload = {
+        pantry: state.pantry,
+        shopping: state.shopping,
+        mealPlan: state.mealPlan,
+        budget: state.budget,
+        updatedAt: new Date().toISOString()
+      };
+      if (db) {
+        await setDoc(doc(db, 'wisprfood_houses', SHARED_HOUSE_ID), payload, { merge: true });
+      } else {
+        localStorage.setItem('wf_data_shared', JSON.stringify(payload));
+      }
+    }
+
+    window.shareInvite = () => {
+      const url = window.location.href;
+      const text = `Amore, apri questo link per usare insieme la nostra dispensa e lista della spesa WisprFood! 🥗\n${url}`;
+      if (navigator.share) {
+        navigator.share({ title: 'WisprFood Couple', text, url });
+      } else {
+        navigator.clipboard.writeText(text);
+        alert("Link copiato negli appunti! Incollalo su WhatsApp alla tua ragazza:\n\n" + text);
+      }
+    };
+
+    window.switchTab = (tab) => {
+      ['pantry', 'shopping', 'mealplan'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+        const nav = document.getElementById('nav-' + t);
+        if (t === tab) {
+          nav.classList.add('text-emerald-600', 'font-bold');
+          nav.classList.remove('text-slate-400', 'font-medium');
+        } else {
+          nav.classList.remove('text-emerald-600', 'font-bold');
+          nav.classList.add('text-slate-400', 'font-medium');
+        }
+      });
+    };
+
+    window.saveBudget = () => {
+      state.budget = Number(document.getElementById('weekly-budget').value) || 80;
+      saveState();
+    };
+
+    window.setStoreFilter = (store) => {
+      storeFilter = store;
+      document.querySelectorAll('.store-btn').forEach(btn => {
+        btn.classList.remove('bg-slate-900', 'text-white');
+        btn.classList.add('bg-slate-100', 'text-slate-600');
+      });
+      const active = document.getElementById('filter-' + store);
+      active.classList.remove('bg-slate-100', 'text-slate-600');
+      active.classList.add('bg-slate-900', 'text-white');
+      renderShopping();
+    };
+
+    async function callGemini(prompt, jsonMode = true) {
+      if (!isGeminiConfigured) {
+        throw new Error("Chiave Gemini non configurata nel file index.html");
+      }
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${APP_CONFIG.GEMINI_API_KEY}`;
+      const body = {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: jsonMode ? { responseMimeType: "application/json" } : {}
+      };
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) throw new Error("Errore API Gemini: " + res.status);
+      const data = await res.json();
+      const text = data.candidates[0].content.parts[0].text;
+      return jsonMode ? JSON.parse(text) : text;
+    }
+
+    let recognition = null;
+    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      recognition = new SpeechRec();
+      recognition.lang = 'it-IT';
+      recognition.interimResults = false;
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        document.getElementById('wispr-input').value = transcript;
+        document.getElementById('mic-btn').classList.remove('mic-active', 'bg-rose-600');
+        document.getElementById('mic-btn').classList.add('bg-emerald-600');
+        processWisprCommand();
+      };
+      recognition.onerror = () => {
+        document.getElementById('mic-btn').classList.remove('mic-active', 'bg-rose-600');
+        document.getElementById('mic-btn').classList.add('bg-emerald-600');
+        document.getElementById('wispr-status').textContent = "Microfono non disponibile o permesso negato.";
+      };
+    }
+
+    window.toggleVoice = () => {
+      if (!recognition) {
+        alert("Il tuo browser non supporta il riconoscimento vocale diretto. Usa la tastiera o la dettatura del telefono!");
+        return;
+      }
+      const btn = document.getElementById('mic-btn');
+      btn.classList.remove('bg-emerald-600');
+      btn.classList.add('mic-active', 'bg-rose-600');
+      document.getElementById('wispr-status').textContent = "🎙️ Sto ascoltando... parla ora!";
+      recognition.start();
+    };
+
+    window.processWisprCommand = async () => {
+      const input = document.getElementById('wispr-input');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const status = document.getElementById('wispr-status');
+      status.textContent = "⏳ Elaborazione intelligente in corso...";
+      input.value = '';
+
+      try {
+        if (!isGeminiConfigured) {
+          state.shopping.push({
+            id: Date.now(),
+            name: text,
+            qty: '1 pz',
+            price: 2.00,
+            store: 'Eurospin'
+          });
+          status.textContent = `✅ Aggiunto "${text}" alla lista spesa.`;
+          saveState();
+          return;
+        }
+
+        const prompt = `Analizza questa frase in italiano per un'app di gestione dispensa e spesa: "${text}".
+Restituisci SOLO un oggetto JSON con questo schema:
+{
+  "actions": [
+    {
+      "target": "pantry" | "shopping" | "remove_pantry",
+      "name": "Nome alimento pulito",
+      "qty": "Quantità (es. 2 litri, 500g, 1 conf)",
+      "category": "Frutta/Verdura | Carne/Pesce | Latticini | Dispensa | Altro",
+      "estimatedPriceEuro": 1.99,
+      "bestDiscountStore": "Eurospin" | "Lidl"
+    }
+  ]
+}`;
+        const result = await callGemini(prompt, true);
+        (result.actions || []).forEach(act => {
+          if (act.target === 'pantry') {
+            state.pantry.unshift({
+              id: Date.now() + Math.random(),
+              name: act.name,
+              qty: act.qty || '1 pz',
+              category: act.category || 'Dispensa'
+            });
+          } else if (act.target === 'shopping') {
+            state.shopping.unshift({
+              id: Date.now() + Math.random(),
+              name: act.name,
+              qty: act.qty || '1 pz',
+              price: Number(act.estimatedPriceEuro) || 1.50,
+              store: act.bestDiscountStore || 'Eurospin'
+            });
+          } else if (act.target === 'remove_pantry') {
+            state.pantry = state.pantry.filter(i => !i.name.toLowerCase().includes(act.name.toLowerCase()));
+          }
+        });
+        status.textContent = `✅ Fatto! Aggiornati ${result.actions.length} elementi.`;
+        saveState();
+      } catch (err) {
+        status.textContent = "❌ Errore: " + err.message;
+      }
+    };
+
+    window.generateWeeklyPlan = async () => {
+      if (!isGeminiConfigured) {
+        alert("Inserisci prima la tua chiave API di Gemini nel file index.html per generare i piani settimanali con l'AI!");
+        return;
+      }
+      const btn = document.getElementById('generate-plan-btn');
+      btn.disabled = true;
+      btn.textContent = "⏳ Creazione piano sano e confronto prezzi Eurospin/Lidl...";
+
+      const budget = Number(document.getElementById('weekly-budget').value) || 80;
+      const diet = document.getElementById('diet-style').value;
+      const notes = document.getElementById('diet-notes').value;
+      const pantryItems = state.pantry.map(p => `${p.name} (${p.qty})`).join(', ') || 'Nessuno';
+
+      try {
+        const prompt = `Sei un nutrizionista ed esperto di spesa intelligente nei discount italiani (Eurospin e Lidl).
+Crea un piano alimentare SANO e bilanciato per 7 giorni (Lunedì-Domenica) per 2 persone (colazione, pranzo, cena).
+Budget massimo totale per la spesa settimanale: ${budget}€.
+Stile dieta: ${diet}. Note/esclusioni: ${notes || 'Nessuna'}.
+Ingredienti già presenti in dispensa da sfruttare per risparmiare: ${pantryItems}.
+
+Restituisci SOLO un JSON valido con questo formato exact:
+{
+  "days": [
+    {
+      "day": "Lunedì",
+      "breakfast": "Descrizione colazione sana per 2",
+      "lunch": "Descrizione pranzo sano per 2",
+      "dinner": "Descrizione cena sana per 2"
+    }
+  ],
+  "shoppingList": [
+    {
+      "name": "Prodotto (es. Petto di pollo a fette)",
+      "qty": "Quantità settimanale per 2 (es. 800g)",
+      "price": 6.49,
+      "store": "Eurospin" | "Lidl"
+    }
+  ]
+}
+Assicurati che la somma dei prezzi in shoppingList sia inferiore o uguale a ${budget}€ usando prezzi realistici dei discount italiani Eurospin e Lidl.`;
+
+        const data = await callGemini(prompt, true);
+        state.budget = budget;
+        state.mealPlan = data.days || [];
+        state.shopping = (data.shoppingList || []).map(item => ({
+          id: Date.now() + Math.random(),
+          name: item.name,
+          qty: item.qty,
+          price: Number(item.price) || 1.50,
+          store: item.store || 'Eurospin'
+        }));
+        await saveState();
+        alert(`Piano settimanale creato! Abbiamo aggiunto ${state.shopping.length} prodotti nella scheda Spesa.`);
+      } catch (err) {
+        alert("Errore durante la generazione: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✨ Genera Piano Settimanale + Lista Spesa Eurospin/Lidl";
+      }
+    };
+
+    window.suggestRecipesFromPantry = async () => {
+      const box = document.getElementById('recipe-box');
+      if (state.pantry.length === 0) {
+        alert("Aggiungi prima qualche ingrediente in dispensa!");
+        return;
+      }
+      if (!isGeminiConfigured) {
+        alert("Configura la chiave API di Gemini in index.html per usare lo Chef AI.");
+        return;
+      }
+      box.classList.remove('hidden');
+      box.innerHTML = "⏳ Lo Chef AI sta controllando la vostra dispensa...";
+      const list = state.pantry.map(i => `${i.name} (${i.qty})`).join(', ');
+      try {
+        const text = await callGemini(`Ho questi ingredienti in casa: ${list}. Proponi 2 ricette sane, veloci e gustose per 2 persone che usino principalmente questi ingredienti. Formatta in HTML pulito con <strong> e <br>.`, false);
+        box.innerHTML = `<div class="flex justify-between items-center mb-1"><strong>👨‍🍳 Idee per cena:</strong><button onclick="document.getElementById('recipe-box').classList.add('hidden')" class="text-xs text-slate-400">Chiudi ✕</button></div><div>${text}</div>`;
+      } catch (e) {
+        box.innerHTML = "Errore: " + e.message;
+      }
+    };
+
+    window.buyItem = (id) => {
+      const idx = state.shopping.findIndex(i => i.id === id);
+      if (idx === -1) return;
+      const [item] = state.shopping.splice(idx, 1);
+      state.pantry.unshift({
+        id: Date.now(),
+        name: item.name,
+        qty: item.qty,
+        category: 'Spesa'
+      });
+      saveState();
+    };
+
+    window.removeShopping = (id) => {
+      state.shopping = state.shopping.filter(i => i.id !== id);
+      saveState();
+    };
+
+    window.removePantry = (id) => {
+      state.pantry = state.pantry.filter(i => i.id !== id);
+      saveState();
+    };
+
+    function renderAll() {
+      renderPantry();
+      renderShopping();
+      renderMealPlan();
+    }
+
+    function renderPantry() {
+      document.getElementById('pantry-count').textContent = state.pantry.length;
+      const container = document.getElementById('pantry-list');
+      if (state.pantry.length === 0) {
+        container.innerHTML = `<div class="text-center py-10 text-slate-400 text-sm bg-white rounded-2xl border border-dashed border-slate-200">La dispensa è vuota. Usa il microfono qui sopra per aggiungere cosa avete in casa!</div>`;
+        return;
+      }
+      container.innerHTML = state.pantry.map(item => `
+        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between shadow-sm">
+          <div>
+            <p class="font-semibold text-sm text-slate-800">${item.name}</p>
+            <p class="text-xs text-slate-500">${item.qty} • <span class="text-emerald-600">${item.category}</span></p>
+          </div>
+          <button onclick="removePantry(${item.id})" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 hover:text-rose-600 text-xs font-medium transition">
+            Finito ✕
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function renderShopping() {
+      document.getElementById('nav-shop-badge').textContent = state.shopping.length;
+      const total = state.shopping.reduce((sum, i) => sum + (Number(i.price) || 0), 0);
+      document.getElementById('shopping-total').textContent = total.toFixed(2).replace('.', ',') + ' €';
+      document.getElementById('budget-label').textContent = state.budget + ' €';
+
+      const pct = Math.min(100, Math.round((total / state.budget) * 100));
+      const bar = document.getElementById('budget-bar');
+      const status = document.getElementById('budget-status');
+      bar.style.width = pct + '%';
+      if (total > state.budget) {
+        bar.className = 'h-full bg-rose-500 transition-all duration-300';
+        status.className = 'text-rose-600 font-bold';
+        status.textContent = `Fuori budget di ${(total - state.budget).toFixed(2)} €`;
+      } else {
+        bar.className = 'h-full bg-emerald-500 transition-all duration-300';
+        status.className = 'text-emerald-600';
+        status.textContent = `Restano ${(state.budget - total).toFixed(2)} €`;
+      }
+
+      const filtered = storeFilter === 'ALL' ? state.shopping : state.shopping.filter(i => i.store === storeFilter);
+      const container = document.getElementById('shopping-list');
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="text-center py-10 text-slate-400 text-sm bg-white rounded-2xl border border-dashed border-slate-200">Nessun prodotto in lista per questo filtro.</div>`;
+        return;
+      }
+      container.innerHTML = filtered.map(item => {
+        const isLidl = item.store === 'Lidl';
+        const badgeClass = isLidl ? 'bg-blue-100 text-blue-800' : 'bg-yellow-100 text-yellow-800';
+        return `
+        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between gap-3 shadow-sm">
+          <button onclick="buyItem(${item.id})" class="w-7 h-7 rounded-full border-2 border-emerald-500 hover:bg-emerald-500 hover:text-white flex items-center justify-center text-xs text-transparent transition shrink-0" title="Segna come comprato">✓</button>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <p class="font-semibold text-sm text-slate-800 truncate">${item.name}</p>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-md ${badgeClass}">${item.store}</span>
+            </div>
+            <p class="text-xs text-slate-500">${item.qty} • ~${Number(item.price).toFixed(2).replace('.', ',')} €</p>
+          </div>
+          <button onclick="removeShopping(${item.id})" class="text-slate-400 hover:text-rose-500 text-sm px-1">✕</button>
+        </div>`;
+      }).join('');
+    }
+
+    function renderMealPlan() {
+      const container = document.getElementById('mealplan-container');
+      if (!state.mealPlan || state.mealPlan.length === 0) {
+        container.innerHTML = `<div class="text-center py-8 text-slate-400 text-sm bg-white rounded-2xl border border-dashed border-slate-200">Imposta il tuo budget qui sopra e premi Genera per ottenere il menù sano della settimana!</div>`;
+        return;
+      }
+      container.innerHTML = state.mealPlan.map(d => `
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+          <h3 class="font-extrabold text-emerald-700 text-sm uppercase tracking-wide">${d.day}</h3>
+          <div class="text-xs space-y-1.5 text-slate-700">
+            <p><strong class="text-slate-900">🌅 Colazione:</strong> ${d.breakfast}</p>
+            <p><strong class="text-slate-900">☀️ Pranzo:</strong> ${d.lunch}</p>
+            <p><strong class="text-slate-900">🌙 Cena:</strong> ${d.dinner}</p>
+          </div>
+        </div>
+      `).join('');
+    }
+  </script>
+</body>
+</html>
